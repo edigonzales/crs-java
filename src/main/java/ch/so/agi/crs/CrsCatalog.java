@@ -52,14 +52,30 @@ public final class CrsCatalog {
     }
 
     /**
-     * A declared vertical component may be outside the catalogue.
-     * @param wkt original input
-     * @param horizontalEpsg identified horizontal code, if any
-     * @param verticalEpsg identified vertical code, if any
-     * @param verticalDeclared whether a vertical component was recognised, even if unresolved
+     * Components identified from WKT or GeoKeys. A declared vertical component
+     * may be present even if the catalogue cannot identify it.
+     * @param horizontal verified horizontal definition
+     * @param vertical verified vertical definition
+     * @param verticalDeclared whether the source specifies a height reference
+     * @param wkt original text for WKT input, including unsupported definitions
      */
-    public record WktIdentity(String wkt, OptionalInt horizontalEpsg, OptionalInt verticalEpsg,
-                              boolean verticalDeclared) {}
+    public record Identity(Optional<Definition> horizontal, Optional<Definition> vertical,
+                           boolean verticalDeclared, Optional<String> wkt) {
+        /**
+         * Compares verified components independently, without transforming coordinates.
+         * @param other another identification from the same catalogue
+         * @return evidence for each component
+         */
+        public Comparison compare(Identity other) {
+            return new Comparison(compare(horizontal, other.horizontal), compare(vertical, other.vertical),
+                    verticalDeclared && other.verticalDeclared);
+        }
+
+        private static Compatibility compare(Optional<Definition> a, Optional<Definition> b) {
+            if (a.isEmpty() || b.isEmpty()) return Compatibility.UNKNOWN;
+            return a.equals(b) ? Compatibility.MATCH : Compatibility.DIFFERENT;
+        }
+    }
 
     /**
      * When both sides declare heights, UNKNOWN cannot establish vertical compatibility.
@@ -154,9 +170,9 @@ public final class CrsCatalog {
      * @param text WKT describing query coordinates
      * @return identification of the individual components where possible
      */
-    public WktIdentity identify(String text) {
-        OptionalInt horizontal = OptionalInt.empty();
-        OptionalInt vertical = OptionalInt.empty();
+    public Identity identify(String text) {
+        Optional<Definition> horizontal = Optional.empty();
+        Optional<Definition> vertical = Optional.empty();
         int verticalCount = 0;
         try {
             Wkt root = Wkt.parse(text);
@@ -173,12 +189,12 @@ public final class CrsCatalog {
                     horizontal = identify(component, kind);
                 }
             }
-            if (horizontalCount != 1) horizontal = OptionalInt.empty();
-            if (verticalCount != 1) vertical = OptionalInt.empty();
+            if (horizontalCount != 1) horizontal = Optional.empty();
+            if (verticalCount != 1) vertical = Optional.empty();
         } catch (IllegalArgumentException unsupported) {
             // Preserve syntax and unsupported definitions for the caller.
         }
-        return new WktIdentity(text, horizontal, vertical, verticalCount != 0);
+        return new Identity(horizontal, vertical, verticalCount != 0, Optional.of(text));
     }
 
     private static boolean verticalComponent(Wkt component) {
@@ -192,48 +208,45 @@ public final class CrsCatalog {
         };
     }
 
-    private OptionalInt identify(Wkt candidate, Kind kind) {
-        int match = 0;
+    private Optional<Definition> identify(Wkt candidate, Kind kind) {
+        Optional<Definition> match = Optional.empty();
         for (Entry entry : entries.values()) {
             if (entry.definition.kind != kind) continue;
             int code = entry.definition.epsg;
             if (entry.templates.stream().noneMatch(wkt -> candidate.equivalent(wkt, code))) continue;
-            if (match != 0) return OptionalInt.empty();
-            match = code;
+            if (match.isPresent()) return Optional.empty();
+            match = Optional.of(entry.definition);
         }
-        return match == 0 ? OptionalInt.empty() : OptionalInt.of(match);
+        return match;
     }
 
     /**
-     * Checks horizontal and vertical compatibility independently.
-     * @param keys raster GeoKeys
+     * Validates declared codes against the catalogue and explicit parameters.
+     * @param keys original GeoKeys
+     * @return verified components, possibly unknown
+     */
+    public Identity identify(GeoKeys keys) {
+        return new Identity(known(keys, keys.horizontalEpsg(), horizontalKind(keys)),
+                known(keys, keys.verticalEpsg(), Kind.VERTICAL),
+                keys.shortValue(GeoKeys.VERTICAL).orElse(0) != 0, Optional.empty());
+    }
+
+    /**
+     * @param keys raster or LAS GeoKeys
      * @param wkt WKT describing query coordinates
-     * @return comparison without transforming any coordinates
+     * @return separate horizontal and vertical comparisons
      */
     public Comparison compare(GeoKeys keys, String wkt) {
-        WktIdentity identity = identify(wkt);
-        return new Comparison(compare(known(keys, keys.horizontalEpsg(), horizontalKind(keys)), identity.horizontalEpsg),
-                compare(known(keys, keys.verticalEpsg(), Kind.VERTICAL), identity.verticalEpsg),
-                verticalDeclared(keys) && identity.verticalDeclared);
+        return identify(keys).compare(identify(wkt));
     }
 
     /**
-     * Checks horizontal and vertical compatibility independently.
      * @param first source GeoKeys
      * @param second target GeoKeys
-     * @return comparison without transforming any coordinates
+     * @return separate horizontal and vertical comparisons
      */
     public Comparison compare(GeoKeys first, GeoKeys second) {
-        return new Comparison(
-                compare(known(first, first.horizontalEpsg(), horizontalKind(first)),
-                        known(second, second.horizontalEpsg(), horizontalKind(second))),
-                compare(known(first, first.verticalEpsg(), Kind.VERTICAL),
-                        known(second, second.verticalEpsg(), Kind.VERTICAL)),
-                verticalDeclared(first) && verticalDeclared(second));
-    }
-
-    private static boolean verticalDeclared(GeoKeys keys) {
-        return keys.shortValue(GeoKeys.VERTICAL).orElse(0) != 0;
+        return identify(first).compare(identify(second));
     }
 
     private static Kind horizontalKind(GeoKeys keys) {
@@ -244,15 +257,10 @@ public final class CrsCatalog {
         };
     }
 
-    private OptionalInt known(GeoKeys keys, OptionalInt code, Kind kind) {
-        if (code.isEmpty()) return code;
-        Entry entry = entries.get(code.getAsInt());
-        return entry != null && entry.definition.kind == kind && consistent(keys, entry) ? code : OptionalInt.empty();
-    }
-
-    private static Compatibility compare(OptionalInt first, OptionalInt second) {
-        if (first.isEmpty() || second.isEmpty()) return Compatibility.UNKNOWN;
-        return first.equals(second) ? Compatibility.MATCH : Compatibility.DIFFERENT;
+    private Optional<Definition> known(GeoKeys keys, OptionalInt code, Kind kind) {
+        Entry entry = entries.get(code.orElse(0));
+        return entry != null && entry.definition.kind == kind && consistent(keys, entry)
+                ? Optional.of(entry.definition) : Optional.empty();
     }
 
     private static boolean consistent(GeoKeys keys, Entry entry) {
@@ -263,6 +271,8 @@ public final class CrsCatalog {
             if (kind == Kind.VERTICAL) {
                 if (key == 4098 && !containsChildCode(entry.templates, value, "VERT_DATUM", "VDATUM")) return false;
                 if (key == 4099 && !(value == 9001 && entry.definition.unit.equalsIgnoreCase("metre"))) return false;
+            } else if (kind == Kind.GEOGRAPHIC && key == 3076) {
+                return false;
             } else if (key == GeoKeys.GEODETIC && kind == Kind.PROJECTED) {
                 if (!containsChildCode(entry.templates, value, "GEOGCS", "BASEGEOGCRS", "BASEGEODCRS")) return false;
             } else if (key == 3076 && kind == Kind.PROJECTED) {

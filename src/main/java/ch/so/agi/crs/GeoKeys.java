@@ -10,11 +10,16 @@ import java.util.OptionalInt;
 public final class GeoKeys {
     /** No GeoTIFF keys or parameters. */
     public static final GeoKeys EMPTY = new GeoKeys();
-    static final int DIRECTORY = 34735;
-    static final int DOUBLES = 34736;
-    static final int ASCII = 34737;
-    static final int MODEL = 1024;
-    static final int RASTER = 1025;
+    /** GeoKeyDirectoryTag identifier. */
+    public static final int DIRECTORY = 34735;
+    /** GeoDoubleParamsTag identifier. */
+    public static final int DOUBLES = 34736;
+    /** GeoAsciiParamsTag identifier. */
+    public static final int ASCII = 34737;
+    /** GTModelTypeGeoKey identifier. */
+    public static final int MODEL = 1024;
+    /** GTRasterTypeGeoKey identifier. */
+    public static final int RASTER = 1025;
     static final int GEODETIC = 2048;
     static final int PROJECTED = 3072;
     static final int VERTICAL = 4096;
@@ -60,13 +65,29 @@ public final class GeoKeys {
      * @throws IOException if the GeoTIFF directory cannot be decoded
      */
     public static GeoKeys projected(int horizontal, OptionalInt vertical) throws IOException {
+        return area(1, PROJECTED, horizontal, vertical);
+    }
+
+    /**
+     * Creates PixelIsArea keys for a geographic CRS without swapping coordinates.
+     * @param horizontal geographic EPSG code
+     * @param vertical optional vertical EPSG code
+     * @return keys for a geographic grid
+     * @throws IllegalArgumentException for codes outside 1024 to 32766
+     * @throws IOException if the GeoTIFF directory cannot be decoded
+     */
+    public static GeoKeys geographic(int horizontal, OptionalInt vertical) throws IOException {
+        return area(2, GEODETIC, horizontal, vertical);
+    }
+
+    private static GeoKeys area(int model, int key, int horizontal, OptionalInt vertical) throws IOException {
         if (!isEpsg(horizontal) || (vertical.isPresent() && !isEpsg(vertical.getAsInt()))) {
             throw new IllegalArgumentException("EPSG code outside the GeoTIFF range");
         }
         short[] keys = {1, 1, 1, 4,
-                MODEL, 0, 1, 1,
+                MODEL, 0, 1, (short) model,
                 RASTER, 0, 1, 1,
-                PROJECTED, 0, 1, (short) horizontal,
+                (short) key, 0, 1, (short) horizontal,
                 VERTICAL, 0, 1, (short) vertical.orElse(0)};
         if (vertical.isEmpty()) {
             keys = java.util.Arrays.copyOf(keys, keys.length - 4);
@@ -91,7 +112,8 @@ public final class GeoKeys {
         return new GeoKeys(directory.clone(), doubles.clone(), ascii);
     }
 
-    short[] sortedDirectoryValues() {
+    /** {@return copy of the directory with entries in ascending key order} */
+    public short[] sortedDirectoryValues() {
         short[] sorted = directory.clone();
         int position = 4;
         for (int key : entries.keySet().stream().sorted().toList()) {
@@ -109,15 +131,17 @@ public final class GeoKeys {
         return sorted;
     }
 
-    double[] parameterValues() {
+    /** {@return copy of the complete double parameter array} */
+    public double[] parameterValues() {
         return doubles.clone();
     }
 
-    String asciiValues() {
+    /** {@return ASCII parameters without the trailing NUL} */
+    public String asciiValues() {
         return ascii;
     }
 
-    GeoKeys(short[] directory, double[] doubles, String ascii) throws IOException {
+    private GeoKeys(short[] directory, double[] doubles, String ascii) throws IOException {
         this.directory = directory;
         this.doubles = doubles;
         this.ascii = ascii;

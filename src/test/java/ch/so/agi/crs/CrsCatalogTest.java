@@ -33,23 +33,23 @@ class CrsCatalogTest {
                 GEOGCS["WGS 84",DATUM["World Geodetic System 1984",SPHEROID["WGS 84",6378137,298.257223563]],
                 PRIMEM["Greenwich",0],UNIT["degree",0.017453292519943295],AXIS["Longitude",EAST],AXIS["Latitude",NORTH],
                 AUTHORITY["EPSG","4326"]]""";
-        assertTrue(catalog.identify(lonLat).horizontalEpsg().isEmpty());
+        assertTrue(catalog.identify(lonLat).horizontal().isEmpty());
         String mercator = "PROJCS[\"Pseudo-Mercator\"," + lonLat + """
                 ,PROJECTION["Popular Visualisation Pseudo Mercator"],PARAMETER["semi_minor",6378137],
                 PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",0],PARAMETER["scale_factor",1],
                 PARAMETER["false_easting",0],PARAMETER["false_northing",0],UNIT["m",1],
                 AXIS["Easting",EAST],AXIS["Northing",NORTH],AUTHORITY["EPSG","3857"]]""";
-        assertEquals(3857, catalog.identify(mercator).horizontalEpsg().orElseThrow());
+        assertEquals(3857, catalog.identify(mercator).horizontal().orElseThrow().epsg());
         for (String changed : new String[]{mercator.replace("6378137", "6378138"),
                 mercator.replace("EAST", "WEST"), mercator.replace("\"m\",1", "\"m\",0.3048")}) {
-            assertTrue(catalog.identify(changed).horizontalEpsg().isEmpty());
+            assertTrue(catalog.identify(changed).horizontal().isEmpty());
         }
     }
 
     @Test
     void checksProjectionAxisAndDatumSemanticsBeforeAcceptingLv95() throws IOException {
         CrsCatalog catalog = CrsCatalog.load();
-        assertEquals(2056, catalog.identify(LV95).horizontalEpsg().orElseThrow());
+        assertEquals(2056, catalog.identify(LV95).horizontal().orElseThrow().epsg());
         for (String other : new String[]{
                 LV95.replace("674.374", "670"),
                 LV95.replace("\"Easting\",EAST", "\"Easting\",WEST"),
@@ -58,13 +58,13 @@ class CrsCatalogTest {
                 LV95.replace("\"m\",1", "\"m\",0.3048")
         }) {
             var identity = catalog.identify(other);
-            assertTrue(identity.horizontalEpsg().isEmpty());
-            assertEquals(other, identity.wkt());
+            assertTrue(identity.horizontal().isEmpty());
+            assertEquals(other, identity.wkt().orElseThrow());
         }
         var unknown = catalog.identify("UNKNOWN[\"opaque\"]");
-        assertEquals("UNKNOWN[\"opaque\"]", unknown.wkt());
-        assertTrue(unknown.horizontalEpsg().isEmpty());
-        assertTrue(unknown.verticalEpsg().isEmpty());
+        assertEquals("UNKNOWN[\"opaque\"]", unknown.wkt().orElseThrow());
+        assertTrue(unknown.horizontal().isEmpty());
+        assertTrue(unknown.vertical().isEmpty());
     }
 
     @Test
@@ -86,13 +86,13 @@ class CrsCatalogTest {
                   AXIS["(N)",north,ORDER[2],LENGTHUNIT["metre",1]],ID["EPSG",2056]]
                 """;
         CrsCatalog catalog = CrsCatalog.load();
-        assertEquals(2056, catalog.identify(wkt).horizontalEpsg().orElseThrow());
+        assertEquals(2056, catalog.identify(wkt).horizontal().orElseThrow().epsg());
         for (String other : new String[]{
                 wkt.replace("8813", "8814"),
                 wkt.replace("Azimuth of initial line\",90", "Azimuth of initial line\",91"),
                 wkt.replace("Scale factor on initial line\",1", "Scale factor on initial line\",0.999")
         }) {
-            assertTrue(catalog.identify(other).horizontalEpsg().isEmpty());
+            assertTrue(catalog.identify(other).horizontal().isEmpty());
         }
     }
 
@@ -110,9 +110,9 @@ class CrsCatalogTest {
         short[] header = {1, 1, 0, 4, 1024, 0, 1, 1, 2054, 0, 1, 9102,
                 2062, (short) GeoKeys.DOUBLES, 3, 0, 3072, 0, 1, 2056};
         assertEquals(CrsCatalog.Compatibility.MATCH, catalog.compare(
-                new GeoKeys(header, new double[]{674.374, 15.056, 405.346}, ""), LV95).horizontal());
+                GeoKeys.of(header, new double[]{674.374, 15.056, 405.346}, ""), LV95).horizontal());
         assertEquals(CrsCatalog.Compatibility.UNKNOWN, catalog.compare(
-                new GeoKeys(header, new double[]{674.374, 15.056, 400.}, ""), LV95).horizontal());
+                GeoKeys.of(header, new double[]{674.374, 15.056, 400.}, ""), LV95).horizontal());
     }
 
     @Test
@@ -130,7 +130,7 @@ class CrsCatalogTest {
     }
 
     private static GeoKeys keys(int model, int base, int projected, int unit) throws IOException {
-        return new GeoKeys(new short[]{1, 1, 1, 4, 1024, 0, 1, (short) model,
+        return GeoKeys.of(new short[]{1, 1, 1, 4, 1024, 0, 1, (short) model,
                 2048, 0, 1, (short) base, 3072, 0, 1, (short) projected, 3076, 0, 1, (short) unit},
                 new double[0], "");
     }

@@ -18,3 +18,22 @@ bestand mit fünf Tests je Lauf. Die README-Aufrufe mit `gdalsrsinfo`
 Implementierung und Tests entsprechen bis auf Paket und Ressourcenpfad
 Raster Java 3d3a7bb. Unabhängiger Review, Vereinfachungsreview und
 `git diff --cached --check` ohne offene Befunde.
+
+## C2 – Gemeinsame Identifikation und Snapshot-CI
+
+`./gradlew clean check assemble nativeTest publishToMavenLocal` mit isoliertem
+Maven-Verzeichnis auf macOS ARM64 bestanden, JVM und Native je 8/8.
+`jdeps --print-module-deps` meldet nur java.base. `CheckCrs` mit dem
+publizierten JAR bestand unter Temurin 21 sowie nach `javac --release 21`
+und `native-image -Ob --no-fallback` unter GraalVM 25 ohne weitere Metadaten.
+Alle 14 WKT-Referenzen und LV95 + LN02 aus GeoKeys und Compound-WKT stimmten.
+README-Beispiel und fünf lokale Maven-Artefakte geprüft.
+
+Ein Modellwiderspruch wird bereits beim Dekodieren erkannt. Der Test für
+widersprüchliche Parameter verwendet deshalb eine unpassende Längeneinheit.
+Der erste Review belegte Unterschiede der WKT2-Ensembles bei PROJ 9.4.
+Die CI nutzt nun GDAL 3.13.3 und PROJ 9.8.1. Das Linux-Paketpaar wurde mit
+`conda create --dry-run` aufgelöst. `actionlint` mit Ausnahme des lokal
+unbekannten Felds `queue` sowie separate YAML-Prüfung von `queue: max`
+bestanden. Erneute Abnahme, unabhängiger Review und Vereinfachungsreview
+ohne offene Befunde. GitHub-Lauf und SOGEO-Upload stehen aus.
