@@ -37,3 +37,23 @@ Die CI nutzt nun GDAL 3.13.3 und PROJ 9.8.1. Das Linux-Paketpaar wurde mit
 unbekannten Felds `queue` sowie separate YAML-Prüfung von `queue: max`
 bestanden. Erneute Abnahme, unabhängiger Review und Vereinfachungsreview
 ohne offene Befunde. GitHub-Lauf und SOGEO-Upload stehen aus.
+
+## Repository-Anweisungen und Skills nach C2
+
+Ab 5b19648 die gemeinsame Arbeitsweise für Codex und OpenCode konkretisiert.
+Die vier Skills trennen Katalog- und Komponentenprüfung, Java- und
+Native-Abnahme, unabhängigen Review und Vereinfachungsreview. Die
+Entscheidung über die Verwendung unbekannter Angaben bleibt beim
+Verbraucher. Keine Änderungen an Produktcode und Build.
+
+`quick_validate.py` aus skill-creator für alle vier Verzeichnisse,
+Link- und Ankerprüfung sowie `git diff --cached --check` bestanden.
+`./gradlew clean check assemble nativeTest` bestand mit je 8 JVM- und
+Native-Tests auf macOS ARM64. `dependencies --configuration runtimeClasspath`
+meldete keine externen Abhängigkeiten, `jdeps` nur java.base. Katalog und
+Lizenz im JAR geprüft. Der Aufruf aus dem Native-Skill lief mit 14
+GDAL-Referenzen (3.13.3, PROJ 9.8.1) und dem zusammengesetzten CRS auf
+Temurin 21 und als externes GraalVM-25-Binary. Die von der CI übernommene
+Option `--no-fallback` ist auf dieser GraalVM-Version wirkungslos und
+erzeugt eine Veraltungswarnung. Unabhängiger Review und anschliessender
+Vereinfachungsreview am selben Stand ohne offene Befunde.
