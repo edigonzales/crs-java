@@ -1,0 +1,62 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'org.graalvm.buildtools.native' version '1.1.20'
+}
+
+group = 'ch.so.agi'
+version = '0.1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withSourcesJar()
+    withJavadocJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+}
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+tasks.withType(Jar).configureEach {
+    from('LICENSE') { into 'META-INF' }
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            pom {
+                name = 'CRS Java'
+                description = 'Identify and compare coordinate reference systems from GeoKeys and WKT'
+                url = 'https://github.com/edigonzales/crs-java'
+                licenses {
+                    license {
+                        name = 'MIT License'
+                        url = 'https://opensource.org/license/mit'
+                    }
+                }
+            }
+        }
+    }
+    repositories {
+        if (project.version.toString().endsWith('-SNAPSHOT')) {
+            maven {
+                name = 'sogeoSnapshots'
+                url = uri('https://jars.sogeo.services/snapshots')
+                credentials(PasswordCredentials)
+            }
+        }
+    }
+}
